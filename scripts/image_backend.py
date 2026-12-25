@@ -9,6 +9,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import urllib.error
@@ -280,6 +281,8 @@ def main():
     parser.add_argument("--model", default=os.environ.get("DAXUAN_SCIENCE_IMAGE_MODEL", "gpt-image-2"))
     parser.add_argument("--background", choices=("opaque", "transparent", "auto"), default="opaque")
     parser.add_argument("--size")
+    parser.add_argument("--require-exact-size", action="store_true",
+                        help="Require a WIDTHxHEIGHT size and flag a different returned size")
     parser.add_argument("--quality", choices=("auto", "low", "medium", "high"))
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--timeout", type=int, default=240)
@@ -321,9 +324,13 @@ def main():
                     raise BackendError("A reference image is missing or exceeds 20 MB")
             if args.timeout < 1 or args.timeout > 600:
                 raise BackendError("Request timeout must be between 1 and 600 seconds")
+            dimensions = re.fullmatch(r"([1-9][0-9]*)x([1-9][0-9]*)", args.size or "")
+            if args.require_exact_size and dimensions is None:
+                raise BackendError("--require-exact-size requires --size WIDTHxHEIGHT")
             result.update({"ok": True, "mode": "execute" if args.execute else "dry_run", "model": args.model,
                            "background": args.background, "references": len(args.image), "output": args.out.name,
-                           "requested_size": args.size, "requested_quality": args.quality})
+                           "requested_size": args.size, "requested_quality": args.quality,
+                           "require_exact_size": args.require_exact_size})
             if args.execute:
                 if plan["selected_route"] == "official":
                     status = official_status(codex_dir, args.native_tool, auth_path)
@@ -354,14 +361,19 @@ def main():
                                                      args.size, args.quality, args.timeout)
                     result["http_status"] = http_status
                 facts = png_facts(raw)
+                result["png"] = facts
+                if dimensions:
+                    result["size_matches_request"] = facts["size"] == [int(n) for n in dimensions.groups()]
                 if args.background == "transparent" and not facts["transparent_canvas"]:
                     raise BackendError("Provider returned an opaque image for a transparency request; no retry")
                 if plan["selected_route"] == "relay":
                     args.out.parent.mkdir(parents=True, exist_ok=True)
                     with args.out.open("xb") as stream:
                         stream.write(raw)
-                result.update({"image_saved": True, "generation_verified": True, "png": facts,
+                result.update({"image_saved": True, "generation_verified": True,
                                "image_sha256": hashlib.sha256(raw).hexdigest()})
+                if args.require_exact_size and not result["size_matches_request"]:
+                    raise BackendError("Generated PNG was saved at the provider's size. The exact-size check failed.")
     except (BackendError, OSError, ValueError, subprocess.SubprocessError) as exc:
         result.update({"ok": False, "error": str(exc) if isinstance(exc, BackendError)
                        else "Local image adapter failed; account output was suppressed"})

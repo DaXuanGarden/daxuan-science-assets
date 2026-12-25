@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2 - 2026-12-25
+
+- Default new illustration briefs to `raster_generation`. Choose `hybrid` for an editable derivative. Existing SVG maintenance and methodology builds remain available through their own commands.
+- Add `--cartoon` to record the requested style and prompt for clear contours, flat fills and limited shading.
+- Record requested and returned PNG dimensions. With `--require-exact-size`, keep a valid image on mismatch and fail both generation status and raster QA without retrying.
+- Check execution evidence and the saved image hash. Accept a foreground alpha of 254 when the transparent background and clear margins pass.
+- Use `--already-composed` to preview a finished figure without adding a second copy of the illustration. The default still places the asset in an empty slot.
+- Check version agreement across the Skill, manifest and Claude plugin. Tests use offline fixtures and include no private artwork.
+
 ## 0.9.1 - 2026-11-25
 
 - Add a figure-slot integration contract that separates generated illustration pixels from exact labels, anchors, and editable leader routes.

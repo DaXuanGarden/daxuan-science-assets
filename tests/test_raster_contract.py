@@ -37,6 +37,62 @@ class RasterContractTests(unittest.TestCase):
         self.assertNotIn("Traceback", run.stderr, run.stderr)
         return run, json.loads((root / "qa.json").read_text())
 
+    def test_exact_size_failure_is_preserved_in_raster_qa(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.prepare(root)
+            for strict in (True, False):
+                (root / "generation-evidence.json").write_text(json.dumps({
+                    "generation_verified": True, "size_matches_request": False,
+                    "requested_size": "10x10", "require_exact_size": strict,
+                }))
+                run, result = self.run_qa(root)
+                self.assertEqual(run.returncode, int(strict), result["errors"])
+                self.assertEqual(result["ok"], not strict)
+
+    def test_generated_file_hash_binds_evidence_to_the_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.prepare(root)
+            evidence = root / "generation-evidence.json"
+            evidence.write_text(json.dumps({"generation_verified": True, "image_sha256": "0" * 64}))
+            run, result = self.run_qa(root)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("final asset hash differs from generation-evidence.json", result["errors"])
+
+    def test_new_hybrid_brief_rejects_a_dry_run_and_checks_model_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.prepare(root)
+            brief_path = root / "brief.json"
+            brief = json.loads(brief_path.read_text())
+            brief.update({"delivery_mode": "hybrid", "image_generation": {"required": True}})
+            brief_path.write_text(json.dumps(brief))
+            evidence_file = root / "generation-evidence.json"
+            evidence = {"model": "fixture", "image_sha256": hashlib.sha256((root / "asset.png").read_bytes()).hexdigest()}
+            evidence_file.write_text(json.dumps({**evidence, "generation_verified": True}))
+            run, result = self.run_qa(root)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("model execution and a saved image are required", result["errors"])
+            evidence_file.write_text(json.dumps({
+                **evidence, "generation_verified": True, "generation_request_sent": True, "image_saved": True,
+            }))
+            run, result = self.run_qa(root)
+            self.assertEqual(run.returncode, 0, result["errors"])
+
+    def test_transparent_image_accepts_a_foreground_alpha_of_254(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.prepare(root, background="transparent")
+            path = root / "asset.png"
+            with Image.open(path) as original:
+                image = original.copy()
+            image.putpixel((4, 4), (100, 140, 160, 254))
+            image.save(path)
+            run, result = self.run_qa(root)
+            self.assertEqual(run.returncode, 0, result["errors"])
+            self.assertEqual(result["image_facts"]["alpha_extrema"], [0, 254])
+
     def test_text_items_require_objects_and_literal_true(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

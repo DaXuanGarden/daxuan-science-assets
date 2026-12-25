@@ -278,8 +278,10 @@ def init_asset(args):
         raise ValueError("Use a lowercase hyphenated asset slug")
     target = Path(args.outdir) if args.outdir else Path("figures/assets")/args.slug
     colors = preset(getattr(args, "palette", "warm-gold"))
-    mode = getattr(args, "mode", "native_svg")
-    route = {"native_svg": "native-svg", "raster_generation": "image-backend", "hybrid": "image-backend-plus-native-svg"}[mode]
+    mode = getattr(args, "mode", "raster_generation")
+    if mode not in {"raster_generation", "hybrid"}:
+        raise ValueError("New assets require model generation. Use raster_generation or hybrid.")
+    route = "image-backend" if mode == "raster_generation" else "image-backend-plus-native-svg"
     composition_mode = getattr(args, "composition_mode", "scene_centered")
     if composition_mode not in COMPOSITION_MODES:
         raise ValueError("composition_mode must be one of: "+", ".join(COMPOSITION_MODES))
@@ -293,7 +295,7 @@ def init_asset(args):
     aesthetic_review_required = bool(getattr(args, "aesthetic_review", False) or iteration_mode == "refine" or direction_plan_path)
     candidate_count = getattr(args, "candidate_count", None)
     if candidate_count is None:
-        candidate_count = 1 if iteration_mode == "refine" else 3 if aesthetic_review_required and mode in {"raster_generation", "hybrid"} else 2
+        candidate_count = 1 if iteration_mode == "refine" else 3 if aesthetic_review_required else 2
     count_min, count_max = (1, 2) if iteration_mode == "refine" else (2, 10)
     if isinstance(candidate_count, bool) or not isinstance(candidate_count, int) or not count_min <= candidate_count <= count_max:
         raise ValueError(f"candidate_count must be an integer from {count_min} to {count_max} in {iteration_mode} mode")
@@ -303,8 +305,6 @@ def init_asset(args):
     if direction_plan_path:
         if iteration_mode != "explore":
             raise ValueError("--direction-plan is only used in explore mode")
-        if mode not in {"raster_generation", "hybrid"}:
-            raise ValueError("--direction-plan is for generated raster candidates")
         try:
             plan_bytes = Path(direction_plan_path).read_bytes()
             direction_plan = json.loads(plan_bytes.decode("utf-8"))
@@ -319,7 +319,7 @@ def init_asset(args):
             raise ValueError("--candidate-id must match a direction id in the direction plan")
     elif candidate_id:
         raise ValueError("--candidate-id requires --direction-plan")
-    elif aesthetic_review_required and mode in {"raster_generation", "hybrid"} and iteration_mode == "explore":
+    elif aesthetic_review_required and iteration_mode == "explore":
         raise ValueError("aesthetic exploration requires --direction-plan and --candidate-id before generation")
     base_asset = getattr(args, "base_asset", None)
     edit_targets = getattr(args, "edit_target", None) or []
@@ -342,18 +342,15 @@ def init_asset(args):
     if (attention_target or required_context) and not action:
         raise ValueError("An attention target or required context needs an explicit action")
     action_contract = {"action": action, "attention_target": attention_target, "required_context": required_context} if action else None
-    brief = {"name": args.slug, "subject": args.subject, "use": use, "scientific_scope": "generic schematic unless the user supplied a more specific supported scope", "sources": [{"type":"user_brief", "description":args.subject}], "invariants": [], "allowed_simplifications": [], "editable_parts": [], "labels": [], "palette": getattr(args, "palette", "warm-gold"), "delivery_mode": mode, "background": background, "route": route, "composition_mode": composition_mode, "storyboard": {"visual_anchor": "single main subject", "environment": "minimal context that explains the subject", "state_cue": "one visible state or symptom cue", "integrated_secondary_cue": "one compact cue embedded in the scene", "relation_semantics": "conceptual association unless the brief explicitly supports causality", "avoid_list": ["isolated object chain", "detached icon satellites", "unlisted mechanism", "unlisted text"]}, "action_contract": action_contract, "aesthetic_review_required": aesthetic_review_required, "aesthetic_spec": {"candidate_count": candidate_count, "revision_round_limit": 1, "criteria": ["visual_hierarchy", "silhouette_readability", "palette_harmony", "composition_balance", "style_coherence", "surface_light_craft", "detail_economy", "destination_slot_readability"], "design_directions": design_directions, "selected_direction_id": selected_direction["id"] if selected_direction else None, "direction_plan_sha256": direction_plan_sha256, "science_boundary": "Aesthetic scores describe visual finish only; they do not certify scientific truth."}, "image_generation": {"executed":False, "requested": mode in {"raster_generation", "hybrid"}}, "status": "brief_only_not_artwork"}
+    brief = {"name": args.slug, "subject": args.subject, "use": use, "scientific_scope": "generic schematic unless the user supplied a more specific supported scope", "sources": [{"type":"user_brief", "description":args.subject}], "invariants": [], "allowed_simplifications": [], "editable_parts": [], "labels": [], "palette": getattr(args, "palette", "warm-gold"), "delivery_mode": mode, "background": background, "route": route, "composition_mode": composition_mode, "storyboard": {"visual_anchor": "single main subject", "environment": "minimal context that explains the subject", "state_cue": "one visible state or symptom cue", "integrated_secondary_cue": "one compact cue embedded in the scene", "relation_semantics": "conceptual association unless the brief explicitly supports causality", "avoid_list": ["isolated object chain", "detached icon satellites", "unlisted mechanism", "unlisted text"]}, "action_contract": action_contract, "aesthetic_review_required": aesthetic_review_required, "aesthetic_spec": {"candidate_count": candidate_count, "revision_round_limit": 1, "criteria": ["visual_hierarchy", "silhouette_readability", "palette_harmony", "composition_balance", "style_coherence", "surface_light_craft", "detail_economy", "destination_slot_readability"], "design_directions": design_directions, "selected_direction_id": selected_direction["id"] if selected_direction else None, "direction_plan_sha256": direction_plan_sha256, "science_boundary": "Aesthetic scores describe visual finish only; they do not certify scientific truth."}, "image_generation": {"executed": False, "required": True, "requested": True}, "status": "brief_only_not_artwork"}
     brief["iteration_mode"] = iteration_mode
     brief["refinement_contract"] = refinement_contract
     if mode == "raster_generation":
         style = "clean original scientific raster illustration; restrained highlights; clear silhouette; coherent art direction suited to the user and destination; natural proportions and intentional color contrast; preserve the requested composition without adding text"
         ending = "Final delivery is the generated PNG/JPEG. Do not reconstruct it as SVG unless the user separately requests a vector branch."
-    elif mode == "hybrid":
+    else:
         style = "clean original scientific illustration suitable for later native SVG reconstruction; restrained highlights; clear silhouette; coherent art direction suited to the user and destination"
         ending = "The generated PNG is a visual asset and may be accompanied by a separately authored editable SVG."
-    else:
-        style = "clean original vector-like scientific illustration; restrained highlights; clear silhouette; coherent art direction suited to the user and destination"
-        ending = "Final delivery for this mode is a transparent native SVG with a rendered PNG companion."
     composition_instruction = {
         "scene_centered": "Build one coherent compact scene around a single visual anchor. Put the environment and state cue in the same scene; embed the secondary scientific cue into the subject or setting. Do not arrange detached icons as a chain.",
         "icon_composite": "Use a compact composite of a few explicitly requested objects, with clear grouping and no unlisted satellites.",
@@ -362,6 +359,11 @@ def init_asset(args):
     aesthetic_instruction = "Aesthetic goals: a deliberate art direction, natural subject proportions, a graceful silhouette, controlled light and material rendering, balanced negative space, and recognition at thumbnail size. Preserve palette roles and color meanings. This prompt requests ONE image; candidate comparison and scientific review occur outside the image model." if aesthetic_review_required else "Aesthetic review is optional; preserve a coherent visual hierarchy and inspect the asset at the destination size."
     action_instruction = "Required behavior: "+json.dumps(action_contract, ensure_ascii=False)+". Preserve the action, attention target, and necessary context in this image; do not simplify away the behavior." if action_contract else "No additional behavior contract is specified."
     prompt = "\n".join(("Scientific illustration asset request with composition mode: "+composition_mode+".", "Subject: "+args.subject, "Style: "+style+".", "Composition contract: "+composition_instruction, "Storyboard fields: visual_anchor=single main subject; environment=minimal explanatory context; state_cue=one visible state or symptom cue; integrated_secondary_cue=one compact cue embedded in the scene; relation_semantics=conceptual association unless explicitly supported.", action_instruction, aesthetic_instruction, "Colors: "+", ".join(k+" "+v for k,v in colors["colors"].items()), "No watermark, logo, invented mechanisms, unsupported anatomy, genes, loci, numerical claims, or extra text/arrows unless specifically requested.", "Background request: "+background+"; use true alpha when supported and never draw a checkerboard to imitate transparency.", ending, "This file is a prompt. Preserve the supported structures, aesthetic contract, and evidence boundaries in brief.json."))+"\n"
+    if getattr(args, "cartoon", False):
+        brief["render_style"] = "cartoon"
+        prompt += ("Cartoon style requirement: stylized silhouettes, clean visible ink contours, flat color shapes, "
+                   "and at most one dominant shadow tone per form. Avoid realistic surface texture and detailed "
+                   "shading. Keep required scientific landmarks readable at the final placement size.\n")
     if selected_direction:
         prompt += "Art direction card for candidate "+selected_direction["id"]+" (visual form only):\n"
         prompt += "Title: "+selected_direction["title"]+".\n"
@@ -395,7 +397,8 @@ def main():
     p = sub.add_parser("init", help="Create a brief and palette; does not generate artwork")
     p.add_argument("slug"); p.add_argument("--subject", required=True); p.add_argument("--outdir")
     p.add_argument("--palette", choices=sorted(PRESET_VALUES), default="warm-gold")
-    p.add_argument("--mode", choices=("native_svg", "raster_generation", "hybrid"), default="native_svg")
+    p.add_argument("--mode", choices=("raster_generation", "hybrid"), default="raster_generation")
+    p.add_argument("--cartoon", action="store_true", help="Record and prompt for visibly stylized cartoon rendering")
     p.add_argument("--composition-mode", choices=COMPOSITION_MODES, default="scene_centered")
     p.add_argument("--aesthetic-review", action="store_true", help="Require an attributed visual review sidecar and candidate comparison")
     p.add_argument("--iteration-mode", choices=("explore", "refine"), default="explore", help="Explore designs or refine one selected base")

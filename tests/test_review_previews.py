@@ -14,7 +14,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "build_review_preview
 
 
 class ReviewPreviewAspectTests(unittest.TestCase):
-    def run_previews(self, root, size, figure=None, slot=None):
+    def run_previews(self, root, size, figure=None, slot=None, composed=False):
         asset_dir = root / "asset"
         asset_dir.mkdir()
         source = asset_dir / "asset.png"
@@ -23,6 +23,8 @@ class ReviewPreviewAspectTests(unittest.TestCase):
         argv = [sys.executable, str(SCRIPT), str(asset_dir)]
         if figure is not None:
             argv += ["--figure", str(figure), "--slot", *map(str, slot)]
+        if composed:
+            argv.append("--already-composed")
         result = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), original_hash)
@@ -43,6 +45,22 @@ class ReviewPreviewAspectTests(unittest.TestCase):
             self.assertEqual(evidence["asset_size_px"], [40, 80])
             self.assertEqual(evidence["fit_policy"], "contain_centered_preserve_aspect")
 
+    def test_already_composed_figure_and_crop_keep_their_pixels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            figure = root / "figure.png"
+            original = Image.new("RGB", (200, 150), "white")
+            original.paste("blue", (25, 50, 72, 81))
+            original.save(figure)
+            folder, evidence = self.run_previews(root, (80, 40), figure, (20, 30, 60, 80), composed=True)
+            self.assertFalse(evidence["asset_overlay_performed"])
+            self.assertTrue(evidence["destination_already_composed"])
+            with Image.open(folder / "placement.png") as preview:
+                self.assertIsNone(ImageChops.difference(original, preview).getbbox())
+            with Image.open(folder / "placement-crop.png") as crop:
+                expected = original.crop(evidence["crop_ltrb"])
+                self.assertIsNone(ImageChops.difference(expected, crop).getbbox())
+
     def test_landscape_asset_is_centered_in_tall_slot_without_distortion(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -52,6 +70,8 @@ class ReviewPreviewAspectTests(unittest.TestCase):
             asset_dir, evidence = self.run_previews(root, (80, 40), figure, (20, 30, 60, 80))
             self.assert_foreground_box(asset_dir / "placement.png", "white", (20, 55, 80, 85))
             self.assertEqual(evidence["rendered_boxes"]["placement.png"], [20, 55, 60, 30])
+            self.assertTrue(evidence["asset_overlay_performed"])
+            self.assertFalse(evidence["destination_already_composed"])
             self.assertEqual(evidence["slot_xywh"], [20, 30, 60, 80])
             self.assertEqual(hashlib.sha256(figure.read_bytes()).hexdigest(), figure_hash)
             with Image.open(asset_dir / "placement-crop.png") as crop:

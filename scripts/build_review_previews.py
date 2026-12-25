@@ -12,12 +12,16 @@ from PIL import Image, ImageOps
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("asset_dir", type=Path)
-    parser.add_argument("--figure", type=Path)
+    parser.add_argument("--figure", type=Path, help="Destination figure with an empty slot by default")
+    parser.add_argument("--already-composed", action="store_true",
+                        help="Preview the supplied figure and crop without overlaying the asset again")
     parser.add_argument("--slot", nargs=4, type=int, metavar=("X", "Y", "WIDTH", "HEIGHT"))
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     if bool(args.figure) != bool(args.slot):
         parser.error("--figure and --slot must be supplied together")
+    if args.already_composed and not args.figure:
+        parser.error("--already-composed requires --figure and --slot")
     source = args.asset_dir / "asset.png"
     asset = Image.open(source).convert("RGBA")
     planned = {"preview-white.png", "preview-dark.png", "thumbnail_200px.png", "preview-evidence.json"}
@@ -41,10 +45,15 @@ def main() -> int:
         preview.convert("RGB").save(args.asset_dir / name)
     if figure is not None:
         x, y, width, height = args.slot
-        contained = ImageOps.contain(asset, (width, height), Image.Resampling.LANCZOS)
-        left, top = x + (width - contained.width) // 2, y + (height - contained.height) // 2
-        figure.alpha_composite(contained, (left, top))
-        evidence["rendered_boxes"]["placement.png"] = [left, top, contained.width, contained.height]
+        evidence["destination_already_composed"] = args.already_composed
+        evidence["asset_overlay_performed"] = not args.already_composed
+        if args.already_composed:
+            evidence["rendered_boxes"]["placement.png"] = [0, 0, figure.width, figure.height]
+        else:
+            contained = ImageOps.contain(asset, (width, height), Image.Resampling.LANCZOS)
+            left, top = x + (width - contained.width) // 2, y + (height - contained.height) // 2
+            figure.alpha_composite(contained, (left, top))
+            evidence["rendered_boxes"]["placement.png"] = [left, top, contained.width, contained.height]
         figure.convert("RGB").save(args.asset_dir / "placement.png")
         margin = max(30, round(max(width, height) * .26))
         crop = (max(0, x-margin), max(0, y-margin), min(figure.width, x+width+margin), min(figure.height, y+height+margin))

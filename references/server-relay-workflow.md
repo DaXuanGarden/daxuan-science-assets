@@ -82,7 +82,9 @@ mkdir -p output/relay-asset
   --model gpt-image-2 --background transparent --execute
 ```
 
-Use `gpt-image-2` only when that is the model selected for the work and supported by the active relay. Each execution sends one generation request; it does not retry a failed or opaque result. For image editing, pass only the user-approved local reference with `--image` and make sure its use with the provider is authorized.
+Use `gpt-image-2` only when it is the model selected for the work and the active relay supports it. For image editing, use `--image` to pass an authorized local reference.
+
+A relay can return different dimensions from the requested `--size WIDTHxHEIGHT`. Check `png.size` and `size_matches_request` in the evidence. For fixed-pixel deliverables, add `--require-exact-size`. The command preserves the generated PNG and exits with an error on a mismatch. For figure slots, place the actual image with its aspect ratio preserved. If the foreground touches an edge, inspect the alpha at that edge and preserve the generated original. Review any cropped or cleaned derivative separately and record its hash as `postprocess.final_sha256` in its evidence. Each execution sends one generation request. A failed or opaque response never triggers an automatic retry.
 
 Then run deterministic raster checks:
 

@@ -114,7 +114,23 @@ class AssetToolTests(unittest.TestCase):
         self.assertFalse((directory/'asset.svg').exists())
         brief=json.loads((directory/'brief.json').read_text())
         self.assertFalse(brief['image_generation']['executed'])
+        self.assertTrue(brief['image_generation']['required'])
+        self.assertEqual(brief['delivery_mode'], 'raster_generation')
         with self.assertRaises(FileExistsError): tool.init_asset(args)
+
+    def test_new_asset_has_no_svg_only_route_and_cartoon_prompt_is_explicit(self):
+        directory = self.p / 'character'
+        args = argparse.Namespace(slug='character', subject='Anatomy character', outdir=str(directory),
+                                  mode='native_svg', cartoon=True)
+        with self.assertRaisesRegex(ValueError, 'require model generation'):
+            tool.init_asset(args)
+        self.assertFalse(directory.exists())
+        args.mode = 'hybrid'
+        tool.init_asset(args)
+        brief = json.loads((directory / 'brief.json').read_text())
+        self.assertTrue(brief['image_generation']['required'])
+        self.assertEqual(brief['render_style'], 'cartoon')
+        self.assertIn('flat color shapes', (directory / 'image_prompt.txt').read_text())
 
     @unittest.skipUnless(shutil.which('rsvg-convert') and importlib.util.find_spec('PIL'),'requires local renderer and Pillow')
     def test_actual_render_has_transparent_edges_and_nonempty_foreground(self):

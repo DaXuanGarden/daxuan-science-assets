@@ -1,5 +1,5 @@
 import base64
-from io import BytesIO
+from io import BytesIO, StringIO
 import importlib.util
 import json
 import os
@@ -139,6 +139,38 @@ class ImageBackendTests(unittest.TestCase):
         facts = backend.png_facts(raw.getvalue())
         self.assertTrue(facts["has_alpha"])
         self.assertFalse(facts["transparent_canvas"])
+
+    def test_returned_size_is_checked_without_discarding_generated_png(self):
+        from PIL import Image
+
+        png = BytesIO()
+        Image.new("RGB", (9, 12), "white").save(png, format="PNG")
+        for strict in (False, True):
+            with self.subTest(strict=strict), tempfile.TemporaryDirectory() as directory:
+                folder = Path(directory)
+                configuration = folder / "config.toml"
+                configuration.write_text('model_provider="relay"\n[model_providers.relay]\nbase_url="https://relay.example"\n')
+                auth = folder / "auth.json"
+                auth.write_text(json.dumps({"OPENAI_API_KEY": "fixture-key"}))
+                prompt = folder / "prompt.txt"
+                prompt.write_text("A kidney schematic")
+                out = folder / "asset.png"
+                report = folder / "report.json"
+                args = ["image_backend.py", "--execute", "--config", str(configuration),
+                        "--auth-file", str(auth), "--prompt-file", str(prompt),
+                        "--out", str(out), "--report", str(report), "--size", "8x12"]
+                if strict:
+                    args.append("--require-exact-size")
+                with mock.patch.object(sys, "argv", args), mock.patch.dict(os.environ, {}, clear=True), \
+                     mock.patch.object(backend, "relay_generate", return_value=(png.getvalue(), 200)) as generate, \
+                     mock.patch("sys.stdout", new_callable=StringIO):
+                    self.assertEqual(backend.main(), int(strict))
+                    generate.assert_called_once()
+                evidence = json.loads(report.read_text())
+                self.assertEqual(out.read_bytes(), png.getvalue())
+                self.assertEqual(evidence["png"]["size"], [9, 12])
+                self.assertFalse(evidence["size_matches_request"])
+                self.assertTrue(evidence["generation_verified"])
 
     def test_true_alpha_is_distinguished_from_empty_image(self):
         from PIL import Image

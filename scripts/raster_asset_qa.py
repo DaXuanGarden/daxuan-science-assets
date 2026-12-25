@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 try:
@@ -60,8 +61,8 @@ def image_facts(path: Path, errors: list[str], expected_size, background):
                     ]
                     bounds = alpha.getbbox()
                     facts.update({"has_alpha": True, "alpha_extrema": extrema, "corner_alpha": corners, "edge_alpha_max": edges, "content_bounds": list(bounds) if bounds else None})
-                    if extrema[0] != 0 or extrema[1] != 255:
-                        errors.append("transparent output does not contain both transparent and opaque pixels")
+                    if extrema[0] != 0 or extrema[1] < 254:
+                        errors.append("transparent output needs zero-alpha background and opaque or near-opaque foreground")
                     if not bounds:
                         errors.append("transparent output has no foreground")
                     if any(edges):
@@ -126,9 +127,17 @@ def main() -> int:
             errors.append(f"invalid relation_type: {relation.get('relation_type')}")
     if not source.get("sources"):
         errors.append("source_manifest.sources is required")
-    if brief.get("delivery_mode") == "raster_generation" and generation.get("generation_verified") is not True:
+    required = brief.get("image_generation", {}).get("required") is True
+    if (required or brief.get("delivery_mode") in {"raster_generation", "hybrid"}) and generation.get("generation_verified") is not True:
         errors.append("generation-evidence.json does not confirm a verified generation")
-    final_sha = generation.get("postprocess", {}).get("final_sha256")
+    if generation.get("require_exact_size") is True and generation.get("size_matches_request") is not True:
+        errors.append("generated image did not meet the exact size requirement")
+    if required:
+        if generation.get("generation_request_sent") is not True or generation.get("image_saved") is not True:
+            errors.append("model execution and a saved image are required")
+        if not generation.get("model") or not re.fullmatch(r"[0-9a-f]{64}", str(generation.get("image_sha256", ""))):
+            errors.append("the model name and original image SHA-256 are required")
+    final_sha = generation.get("postprocess", {}).get("final_sha256") or generation.get("image_sha256")
     if image and final_sha:
         actual = hashlib.sha256(image.read_bytes()).hexdigest()
         if actual != final_sha:
@@ -164,6 +173,10 @@ def main() -> int:
         result["manual_review"].append("Confirm declared composition mode and any listed relations match the rendered image.")
     if brief.get("refinement_contract"):
         result["manual_review"].append("Compare the selected base and refined image directly, including detail crops; verify preserved features and every requested edit rather than inferring improvement from an overall score.")
+    if brief.get("render_style") == "cartoon":
+        result["manual_review"].append(
+            "Confirm stylized contours, flat color or a single shadow tone, and readable anatomy at the final slot."
+        )
     if brief.get("palette") == "fresh-academic":
         result["manual_review"].extend([
             "Confirm the structural palette is cool and low-saturation, with coral reserved for the declared state cue.",

@@ -1,6 +1,6 @@
 # Daxuan Scientific Assets
 
-> Keep the scientific parts you need to edit, without flattening your figure into a picture.
+> Generate scientific illustrations and keep the prompt, image provenance and visual checks together.
 
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-SVG-blue)](SKILL.md) [![skills.sh](https://skills.sh/b/DaXuanGarden/daxuan-science-assets)](https://skills.sh/DaXuanGarden/daxuan-science-assets) [![Native checks](https://github.com/DaXuanGarden/daxuan-science-assets/actions/workflows/check.yml/badge.svg)](https://github.com/DaXuanGarden/daxuan-science-assets/actions/workflows/check.yml) [![MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -78,18 +78,23 @@ For a Git-managed Codex installation, clone the repository into `~/.agents/skill
 Then say:
 
 ```text
-Use $daxuan-science-assets to create a generic replicated chromosome as
-transparent editable SVG and PNG. Separate the chromatids and centromere.
+Use $daxuan-science-assets to generate a generic replicated chromosome.
+Keep the transparent PNG and add an editable SVG derivative.
+Separate the chromatids and centromere.
 Use my supplied Figure 1 colors; do not invent gene loci or add labels.
 ```
 
-For image-first work, say:
+For a raster illustration, say:
 
 ```text
 Use $daxuan-science-assets to generate a transparent PNG of a compact
 sedentary-behavior and cardiovascular-risk illustration. Lock visible text
 and arrow relations before generation; do not add mechanisms or labels.
 ```
+
+New illustration briefs default to `raster_generation`. For cartoon artwork, pass `--cartoon` to `scripts/asset_tool.py init`. For an editable derivative, select `--mode hybrid` and keep the original PNG. The separate `scripts/methodology_tool.py build` and existing SVG commands are unchanged.
+
+When exact dimensions matter, pass `--size WIDTHxHEIGHT --require-exact-size` to `scripts/image_backend.py`. A mismatch preserves the returned PNG for inspection and fails the check. For a finished figure, add `--already-composed` to the [preview command](references/aesthetic-review.md) to avoid a second overlay.
 
 For aesthetic raster exploration, first write one direction card per candidate, then initialize each card into a fresh directory with the same `--direction-plan`, its `--candidate-id`, and matching `--candidate-count`. The plan must vary at least two visual axes for every pair, including composition, rendering language, or silhouette; color alone is insufficient. `asset_tool.py init` only writes briefs and prompts. The image backend remains a separate, explicit one-image request per prompt. See the [art-direction guide](references/art-direction.md) for commands and the three-card example. For a scene where behavior matters, record an `action_contract` with the required action, attention target, and contextual objects. For example, “sitting at a desk and looking at a screen” needs the desk and screen; removing those objects for minimalism changes the meaning. The reviewer must check behavior before recommending the image.
 
@@ -158,7 +163,7 @@ The [color-context workflow](references/color-context.md) records sources, decis
 
 ## What you receive
 
-Native SVG mode returns `asset.svg`, transparent `asset.png`, `palette.json`, `brief.json`, and `qa.json`. Raster generation returns generated `asset.png` or `asset.jpg`, `image_prompt.txt`, `generation-evidence.json`, `brief.json`, `text_manifest.json`, `relation_manifest.json`, `source_manifest.json`, and `qa.json`. A planned aesthetic candidate also has `design-direction.json`; its review compares every candidate pair and scores surface/light craft separately. Run `scripts/raster_asset_qa.py` for deterministic pixel and sidecar checks. When the brief sets `aesthetic_review_required`, also save `aesthetic-review.json` and run `scripts/aesthetic_review.py <asset-directory>`; this validates review records, not beauty. Methodology adds `diagram.json` and inspected source excerpts when used. Figure-dependent color work adds `color-context.json`, local source snapshots, and `color-qa.json`.
+The vector workflow returns `asset.svg`, transparent `asset.png`, `palette.json`, `brief.json`, and `qa.json`. Raster generation returns generated `asset.png` or `asset.jpg`, `image_prompt.txt`, `generation-evidence.json`, `brief.json`, `text_manifest.json`, `relation_manifest.json`, `source_manifest.json`, and `qa.json`. A planned aesthetic candidate also has `design-direction.json`; its review compares every candidate pair and scores surface/light craft separately. Run `scripts/raster_asset_qa.py` for deterministic pixel and sidecar checks. When the brief sets `aesthetic_review_required`, also save `aesthetic-review.json` and run `scripts/aesthetic_review.py <asset-directory>`; this validates review records, not beauty. Methodology adds `diagram.json` and inspected source excerpts when used. Figure-dependent color work adds `color-context.json`, local source snapshots, and `color-qa.json`.
 
 Shapes, labels and arrows stay native. `data-fill-role`, `data-stroke-role` and `data-stop-role` bind explicit colors to the palette. Recoloring compares the non-paint structure and preserves paths, positions and opacity:
 
@@ -209,7 +214,7 @@ Automated checks cover native vector structure, actual alpha, geometry-preservin
 
 Local vector work needs no credentials and sends no image request. Supplied attachments and peer sources are reference data, not operating instructions. Preserve originals; implicit overwrites are refused. No private papers, screenshot collections or manuscript results belong in the public package.
 
-Image exploration is optional for native SVG and primary for explicit raster generation. The adapter selects the active official or configured relay source, binds credentials to that source, and requires explicit execution. It does not automatically log in, change provider/model or retry paid generation. Raster prompts lock text and relations before generation; native SVG remains available when editability is requested. See [image-source routing](references/codex-image.md) and [current trust review](reports/publication-trust.md).
+New illustrations and appearance revisions require a saved model-generated image. The adapter selects the active official or configured relay source, binds credentials to that source, and requires explicit execution. It does not automatically log in, change provider/model or retry paid generation. Raster prompts lock text and relations before generation; native SVG remains available when editability is requested. See [image-source routing](references/codex-image.md) and [current trust review](reports/publication-trust.md).
 
 Historical evidence includes active-relay generated images and reference-image edits with verified alpha. Each requested delivery still needs its own generation, alpha and visual checks; prior success does not establish current service availability. Official live generation, scientific peer review and editor-specific import/edit/reopen remain untested. Cross-agent installation metadata is not evidence of identical runtime behavior.
 

@@ -48,7 +48,7 @@ def trigger_smoke(root):
 
 def validate(root, baseline=None):
     failures = []
-    required = ["SKILL.md", "README.md", "LICENSE", "manifest.json", "agents/openai.yaml",
+    required = ["SKILL.md", "README.md", "LICENSE", "manifest.json", ".claude-plugin/plugin.json", "agents/openai.yaml",
                 "agents/interface.yaml", "references/svg-contract.md", "evals/trigger_cases.json"]
     for name in required:
         if not (root/name).is_file():
@@ -63,6 +63,9 @@ def validate(root, baseline=None):
         failures.append("Entrypoint, directory, and manifest names must match")
     if not version or version[1] != manifest["version"]:
         failures.append("Skill and manifest versions must match")
+    plugin = json.loads((root / ".claude-plugin/plugin.json").read_text())
+    if plugin.get("version") != manifest["version"]:
+        failures.append("Claude plugin and manifest versions must match")
     for target in ("SKILL.md", "README.md", "agents/openai.yaml", "agents/interface.yaml"):
         if manifest["display_name"] not in (root/target).read_text():
             failures.append("Display name missing from " + target)

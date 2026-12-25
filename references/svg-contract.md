@@ -38,8 +38,7 @@ Include every role used in the SVG, with six-digit hex RGB values. Reuse the sup
 Resolve `scripts/` against the installed skill directory. Commands below assume that working directory.
 
 ```bash
-python3 scripts/asset_tool.py init mitochondrion --subject "Generic mitochondrion with double membrane and cristae" --outdir output/mitochondrion --palette warm-gold
-# After the agent draws output/mitochondrion/asset.svg:
+# For an existing vector or after reconstructing a verified generated asset:
 python3 scripts/asset_tool.py check output/mitochondrion/asset.svg
 python3 scripts/asset_tool.py render output/mitochondrion/asset.svg --out output/mitochondrion/asset.png --qa output/mitochondrion/qa.json --width 720
 python3 scripts/asset_tool.py recolor output/mitochondrion/asset.svg --palette output/mitochondrion/palette.json --out output/mitochondrion/asset-v2.svg
